@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WORDLE</title>
+<style>
+  :root {
+    --bg: #121213;
+    --border: #3a3a3c;
+    --border-active: #565758;
+    --text: #ffffff;
+    --correct: #538d4e;
+    --present: #b59f3b;
+    --absent: #3a3a3c;
+    --key-bg: #818384;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 10px;
+  }
+
+  header {
+    width: 100%;
+    max-width: 500px;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+    margin-bottom: 20px;
+  }
+
+  h1 {
+    font-size: 2.2rem;
+    letter-spacing: 0.15em;
+    margin: 10px 0 0 0;
+    font-weight: 800;
+  }
+
+  .subtitle {
+    color: #aaa;
+    font-size: 0.85rem;
+    margin: 4px 0 0 0;
+  }
+
+  #board {
+    display: grid;
+    grid-template-rows: repeat(6, 1fr);
+    gap: 6px;
+    margin-bottom: 20px;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+  }
+
+  .tile {
+    width: 52px;
+    height: 52px;
+    border: 2px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.8rem;
+    font-weight: bold;
+    text-transform: uppercase;
+    border-radius: 4px;
+    transition: transform 0.15s ease;
+  }
+
+  .tile.filled {
+    border-color: var(--border-active);
+    animation: pop 0.1s ease;
+  }
+
+  .tile.flip {
+    animation: flip 0.5s ease forwards;
+  }
+
+  @keyframes pop {
+    0% { transform: scale(0.9); }
+    100% { transform: scale(1); }
+  }
+
+  @keyframes flip {
+    0% { transform: rotateX(0deg); }
+    50% { transform: rotateX(90deg); }
+    51% { transform: rotateX(90deg); }
+    100% { transform: rotateX(0deg); }
+  }
+
+  .tile.correct { background: var(--correct); border-color: var(--correct); }
+  .tile.present { background: var(--present); border-color: var(--present); }
+  .tile.absent  { background: var(--absent);  border-color: var(--absent); }
+
+  #message {
+    min-height: 28px;
+    font-weight: bold;
+    margin-bottom: 10px;
+    text-align: center;
+  }
+
+  #message.win {
+    font-size: 1.3rem;
+    color: #ffd700;
+    animation: pulse 0.6s ease infinite alternate;
+  }
+
+  @keyframes pulse {
+    from { transform: scale(1); }
+    to { transform: scale(1.08); }
+  }
+
+  .confetti-piece {
+    position: fixed;
+    top: -20px;
+    width: 10px;
+    height: 10px;
+    z-index: 999;
+    pointer-events: none;
+    animation: confetti-fall linear forwards;
+  }
+
+  @keyframes confetti-fall {
+    0% {
+      transform: translateY(0) rotate(0deg);
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(105vh) rotate(720deg);
+      opacity: 0.9;
+    }
+  }
+
+  #keyboard {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    max-width: 500px;
+  }
+
+  .kb-row {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .key {
+    background: var(--key-bg);
+    color: var(--text);
+    border: none;
+    border-radius: 4px;
+    padding: 0;
+    height: 48px;
+    min-width: 34px;
+    flex: 1;
+    max-width: 44px;
+    font-weight: bold;
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    text-transform: uppercase;
+    user-select: none;
+    transition: background 0.1s;
+  }
+
+  .key:active { transform: scale(0.95); }
+
+  .key.wide {
+    flex: 1.5;
+    max-width: 65px;
+    font-size: 0.7rem;
+  }
+
+  .key.correct { background: var(--correct); }
+  .key.present { background: var(--present); }
+  .key.absent  { background: var(--absent); color: #888; }
+
+  #newGameBtn {
+    display: none;
+    margin-top: 15px;
+    padding: 10px 20px;
+    background: var(--correct);
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-weight: bold;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+
+  @media (max-width: 400px) {
+    .tile { width: 44px; height: 44px; font-size: 1.4rem; }
+    .key { height: 44px; min-width: 28px; font-size: 0.8rem; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>WORDLE</h1>
+  <p class="subtitle">Guess the 6-letter word in 6 tries</p>
+</header>
+
+<div id="message"></div>
+<div id="board"></div>
+<button id="newGameBtn" onclick="location.reload()">Play Again</button>
+
+<div id="keyboard"></div>
+
+<script>
+  const WORD = "BESTIE";
+  const WORD_LENGTH = 6;
+  const MAX_GUESSES = 6;
+
+  let currentRow = 0;
+  let currentCol = 0;
+  let gameOver = false;
+  let board = []; // board[row] = array of letters
+
+  const boardEl = document.getElementById('board');
+  const messageEl = document.getElementById('message');
+  const newGameBtn = document.getElementById('newGameBtn');
+  const keyboardEl = document.getElementById('keyboard');
+
+  const keyRows = [
+    "QWERTYUIOP".split(""),
+    "ASDFGHJKL".split(""),
+    ["ENTER", ..."ZXCVBNM".split(""), "BACK"]
+  ];
+
+  const keyState = {}; // letter -> 'correct' | 'present' | 'absent'
+
+  // Build board
+  for (let r = 0; r < MAX_GUESSES; r++) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.id = 'row-' + r;
+    const rowTiles = [];
+    for (let c = 0; c < WORD_LENGTH; c++) {
+      const tile = document.createElement('div');
+      tile.className = 'tile';
+      tile.id = `tile-${r}-${c}`;
+      row.appendChild(tile);
+      rowTiles.push('');
+    }
+    boardEl.appendChild(row);
+    board.push(rowTiles);
+  }
+
+  // Build keyboard
+  keyRows.forEach(rowKeys => {
+    const kbRow = document.createElement('div');
+    kbRow.className = 'kb-row';
+    rowKeys.forEach(k => {
+      const btn = document.createElement('button');
+      btn.className = 'key' + (k === 'ENTER' || k === 'BACK' ? ' wide' : '');
+      btn.textContent = k === 'BACK' ? '⌫' : k;
+      btn.id = 'key-' + k;
+      btn.addEventListener('click', () => handleKey(k));
+      kbRow.appendChild(btn);
+    });
+    keyboardEl.appendChild(kbRow);
+  });
+
+  function handleKey(key) {
+    if (gameOver) return;
+
+    if (key === 'ENTER') {
+      submitGuess();
+    } else if (key === 'BACK') {
+      deleteLetter();
+    } else if (/^[A-Z]$/.test(key)) {
+      addLetter(key);
+    }
+  }
+
+  function addLetter(letter) {
+    if (currentCol >= WORD_LENGTH) return;
+    board[currentRow][currentCol] = letter;
+    const tile = document.getElementById(`tile-${currentRow}-${currentCol}`);
+    tile.textContent = letter;
+    tile.classList.add('filled');
+    currentCol++;
+  }
+
+  function deleteLetter() {
+    if (currentCol <= 0) return;
+    currentCol--;
+    board[currentRow][currentCol] = '';
+    const tile = document.getElementById(`tile-${currentRow}-${currentCol}`);
+    tile.textContent = '';
+    tile.classList.remove('filled');
+  }
+
+  function submitGuess() {
+    if (currentCol < WORD_LENGTH) {
+      showMessage("Not enough letters", true);
+      shakeRow(currentRow);
+      return;
+    }
+
+    const guess = board[currentRow].join('');
+    const result = evaluateGuess(guess);
+
+    revealRow(currentRow, result, () => {
+      updateKeyboard(guess, result);
+
+      if (guess === WORD) {
+        showMessage("YAYY TAS MY BESTIE");
+        launchConfetti();
+        endGame(true);
+        return;
+      }
+
+      currentRow++;
+      currentCol = 0;
+
+      if (currentRow === MAX_GUESSES) {
+        showMessage(`Out of tires, please try again`);
+        endGame(false);
+      }
+    });
+  }
+
+  function evaluateGuess(guess) {
+    const result = new Array(WORD_LENGTH).fill('absent');
+    const wordArr = WORD.split('');
+    const guessArr = guess.split('');
+    const letterCount = {};
+
+    for (const l of wordArr) letterCount[l] = (letterCount[l] || 0) + 1;
+
+    // First pass: correct letters
+    for (let i = 0; i < WORD_LENGTH; i++) {
+      if (guessArr[i] === wordArr[i]) {
+        result[i] = 'correct';
+        letterCount[guessArr[i]]--;
+      }
+    }
+
+    // Second pass: present letters
+    for (let i = 0; i < WORD_LENGTH; i++) {
+      if (result[i] === 'correct') continue;
+      const l = guessArr[i];
+      if (letterCount[l] > 0) {
+        result[i] = 'present';
+        letterCount[l]--;
+      }
+    }
+
+    return result;
+  }
+
+  function revealRow(row, result, callback) {
+    result.forEach((state, i) => {
+      const tile = document.getElementById(`tile-${row}-${i}`);
+      setTimeout(() => {
+        tile.classList.add('flip');
+        setTimeout(() => {
+          tile.classList.add(state);
+        }, 250);
+      }, i * 300);
+    });
+
+    setTimeout(callback, result.length * 300 + 300);
+  }
+
+  function updateKeyboard(guess, result) {
+    const priority = { absent: 0, present: 1, correct: 2 };
+    guess.split('').forEach((letter, i) => {
+      const state = result[i];
+      const current = keyState[letter];
+      if (!current || priority[state] > priority[current]) {
+        keyState[letter] = state;
+        const keyBtn = document.getElementById('key-' + letter);
+        if (keyBtn) {
+          keyBtn.classList.remove('correct', 'present', 'absent');
+          keyBtn.classList.add(state);
+        }
+      }
+    });
+  }
+
+  function shakeRow(row) {
+    const rowEl = document.getElementById('row-' + row);
+    rowEl.style.animation = 'none';
+    requestAnimationFrame(() => {
+      rowEl.style.animation = 'shake 0.4s';
+    });
+    setTimeout(() => { rowEl.style.animation = ''; }, 400);
+  }
+
+  function showMessage(msg, temporary = false) {
+    messageEl.textContent = msg;
+    if (temporary) {
+      setTimeout(() => { messageEl.textContent = ''; }, 1500);
+    }
+  }
+
+  function launchConfetti() {
+    messageEl.classList.add('win');
+    const colors = ['#ff5c8a', '#ffd700', '#7ce38b', '#5ec8f8', '#c58cff', '#ff8c42'];
+    const shapes = ['50%', '2px']; // circle or square-ish border-radius
+    const count = 150;
+
+    for (let i = 0; i < count; i++) {
+      const piece = document.createElement('div');
+      piece.className = 'confetti-piece';
+      piece.style.left = Math.random() * 100 + 'vw';
+      piece.style.background = colors[Math.floor(Math.random() * colors.length)];
+      piece.style.borderRadius = shapes[Math.floor(Math.random() * shapes.length)];
+      piece.style.width = piece.style.height = (6 + Math.random() * 8) + 'px';
+      const duration = 2.5 + Math.random() * 2;
+      const delay = Math.random() * 0.5;
+      piece.style.animationDuration = duration + 's';
+      piece.style.animationDelay = delay + 's';
+      document.body.appendChild(piece);
+
+      setTimeout(() => piece.remove(), (duration + delay) * 1000 + 200);
+    }
+  }
+
+  function endGame(won) {
+    gameOver = true;
+    newGameBtn.style.display = 'inline-block';
+  }
+
+  // Physical keyboard support
+  document.addEventListener('keydown', (e) => {
+    if (gameOver) return;
+    const key = e.key.toUpperCase();
+    if (key === 'ENTER') {
+      handleKey('ENTER');
+    } else if (key === 'BACKSPACE') {
+      handleKey('BACK');
+    } else if (/^[A-Z]$/.test(key)) {
+      handleKey(key);
+    }
+  });
+
+  // shake animation
+  const styleSheet = document.createElement('style');
+  styleSheet.textContent = `
+    @keyframes shake {
+      10%, 90% { transform: translateX(-2px); }
+      20%, 80% { transform: translateX(4px); }
+      30%, 50%, 70% { transform: translateX(-8px); }
+      40%, 60% { transform: translateX(8px); }
+    }
+  `;
+  document.head.appendChild(styleSheet);
+</script>
+
+</body>
+</html>
